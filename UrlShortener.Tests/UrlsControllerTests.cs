@@ -1,147 +1,175 @@
-﻿using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-using UrlShortener.Api.Data;
+﻿
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Moq;
 using UrlShortener.Api.DTOs;
 using UrlShortener.Api.Models;
 using UrlShortener.Api.Services;
 using UrlShortener.Controllers;
 
-namespace UrlShortener.Tests
+namespace UrlShortener.Tests;
+
+public class UrlsControllerTests
 {
-    public class UrlsControllerTests
+    private readonly Mock<IUrlShortenerService> _serviceMock;
+    private readonly UrlsController _controller;
+
+    public UrlsControllerTests()
     {
-        [Fact]
-        public async Task Create_ShouldReturnBadRequest_WhenRequestIsNull()
+        _serviceMock = new Mock<IUrlShortenerService>();
+
+        _controller = new UrlsController(
+            _serviceMock.Object);
+    }
+
+
+[Fact]
+public async Task Create_ShouldReturnBadRequest_WhenRequestIsNull()
+    {
+        // Act
+        var result = await _controller.Create(null!);
+
+        // Assert
+        Assert.IsType<BadRequestResult>(result);
+    }
+
+
+    [Fact]
+    public async Task Create_ShouldReturnOk_WhenRequestIsValid()
+    {
+        // Arrange
+        var request = new CreateShortUrlRequest
         {
-            var options = new DbContextOptionsBuilder<AppDbContext>()
-        .UseInMemoryDatabase(Guid.NewGuid().ToString())
-        .Options;
+            Url = "https://google.com"
+        };
 
-            using var dbContext = new AppDbContext(options);
-
-            var generator = new ShortCodeGenerator();
-
-            var service = new UrlShortenerService(
-                dbContext,
-                generator);
-            var controller = new UrlsController(service);
-
-            var result = await  controller.Create(null);
-
-            Assert.IsType<BadRequestResult>(result);
-        }
-
-        [Fact]
-        public async Task Create_ShouldReturnOk_WhenRequestIsValid()
+        var expectedUrl = new Url
         {
-            var options = new DbContextOptionsBuilder<AppDbContext>()
-        .UseInMemoryDatabase(Guid.NewGuid().ToString())
-        .Options;
+            ShortCode = "abc123",
+            OriginalUrl = "https://google.com",
+            CreatedAt = DateTime.UtcNow,
+            ExpiresAt = null
+        };
 
-            using var dbContext = new AppDbContext(options);
+        _serviceMock
+            .Setup(x => x.Create(request.Url))
+            .ReturnsAsync(expectedUrl);
 
-            var generator = new ShortCodeGenerator();
+        // Act
+        var result = await _controller.Create(request);
 
-            var service = new UrlShortenerService(
-                dbContext,
-                generator);
-            var controller = new UrlsController(service);
+        // Assert
+        var okResult = Assert.IsType<OkObjectResult>(result);
 
-            var request = new CreateShortUrlRequest
+        var returnedUrl = Assert.IsType<Url>(okResult.Value);
+
+        Assert.Equal("abc123", returnedUrl.ShortCode);
+        Assert.Equal("https://google.com", returnedUrl.OriginalUrl);
+    }
+
+
+    [Fact]
+    public async Task Get_ShouldReturnBadRequest_WhenShortCodeIsEmpty()
+    {
+        // Act
+        var result = await _controller.Get("");
+
+        // Assert
+        var badRequest = Assert.IsType<BadRequestObjectResult>(result);
+
+        var error = Assert.IsType<ErrorResponse>(badRequest.Value);
+
+        Assert.Equal("InvalidShortCode", error.Error);
+        Assert.Equal(
+            "The short code must contain 6 characters.",
+            error.Message);
+    }
+
+    [Fact]
+    public async Task Get_ShouldReturnBadRequest_WhenShortCodeIsNot6Characters()
+    {
+        // Act
+        var result = await _controller.Get("abc");
+
+        // Assert
+        var badRequest = Assert.IsType<BadRequestObjectResult>(result);
+
+        var error = Assert.IsType<ErrorResponse>(badRequest.Value);
+
+        Assert.Equal("InvalidShortCode", error.Error);
+        Assert.Equal(
+            "The short code must contain 6 characters.",
+            error.Message);
+    }
+
+    [Fact]
+    public async Task Get_ShouldReturnNotFound_WhenShortCodeDoesNotExist()
+    {
+        // Arrange
+        _serviceMock
+            .Setup(x => x.Get("abc123"))
+            .ReturnsAsync(new UrlLookupResult
             {
-                Url = "https://www.google.com"
-            };
+                Status = UrlLookupStatus.NotFound
+            });
 
-            var result = await controller.Create(request);
-            var okResult = Assert.IsType<OkObjectResult>(result);
+        // Act
+        var result = await _controller.Get("abc123");
 
-            Assert.NotNull(okResult.Value);
-        }
+        // Assert
+        Assert.IsType<NotFoundResult>(result);
+    }
 
-        [Fact]
-        public async Task Get_ShouldReturnNotFound_WhenShortCodeDoesNotExist()
-        {
-            var options = new DbContextOptionsBuilder<AppDbContext>()
-        .UseInMemoryDatabase(Guid.NewGuid().ToString())
-        .Options;
-
-            using var dbContext = new AppDbContext(options);
-
-            var generator = new ShortCodeGenerator();
-
-            var service = new UrlShortenerService(
-                dbContext,
-                generator);
-            var controller = new UrlsController(service);
-
-            var result = await controller.Get("doesnotexist");
-
-            Assert.IsType<NotFoundResult>(result);
-        }
-
-        [Fact]
-        public async Task Get_ShouldReturnRedirect_WhenShortCodeExists()
-        {
-            var options = new DbContextOptionsBuilder<AppDbContext>()
-        .UseInMemoryDatabase(Guid.NewGuid().ToString())
-        .Options;
-
-            using var dbContext = new AppDbContext(options);
-
-            var generator = new ShortCodeGenerator();
-
-            var service = new UrlShortenerService(
-                dbContext,
-                generator);
-
-            var created = await service.Create("https://www.google.com");
-
-            var controller = new UrlsController(service);
-
-            var result = await controller.Get(created.ShortCode);
-
-            var redirectResult = Assert.IsType<RedirectResult>(result);
-
-            Assert.Equal(
-                "https://www.google.com",
-                redirectResult.Url);
-        }
-        [Fact]
-        public async Task Get_ShouldReturnGone_WhenUrlIsExpired()
-        {
-            // Arrange
-            var options = new DbContextOptionsBuilder<AppDbContext>()
-                .UseInMemoryDatabase(Guid.NewGuid().ToString())
-                .Options;
-
-            using var dbContext = new AppDbContext(options);
-
-            var expiredUrl = new Url
+    [Fact]
+    public async Task Get_ShouldReturnGone_WhenUrlHasExpired()
+    {
+        // Arrange
+        _serviceMock
+            .Setup(x => x.Get("abc123"))
+            .ReturnsAsync(new UrlLookupResult
             {
-                ShortCode = "expired",
-                OriginalUrl = "https://google.com",
-                CreatedAt = DateTime.UtcNow.AddDays(-2),
-                ExpiresAt = DateTime.UtcNow.AddDays(-1)
-            };
+                Status = UrlLookupStatus.Expired
+            });
 
-            dbContext.Urls.Add(expiredUrl);
-            await dbContext.SaveChangesAsync();
+        // Act
+        var result = await _controller.Get("abc123");
 
-            var generator = new ShortCodeGenerator();
+        // Assert
+        var statusCode = Assert.IsType<StatusCodeResult>(result);
 
-            var service = new UrlShortenerService(
-                dbContext,
-                generator);
+        Assert.Equal(
+            StatusCodes.Status410Gone,
+            statusCode.StatusCode);
+    }
 
-            var controller = new UrlsController(service);
+    [Fact]
+    public async Task Get_ShouldRedirect_WhenUrlIsFound()
+    {
+        // Arrange
+        var url = new Url
+        {
+            ShortCode = "abc123",
+            OriginalUrl = "https://google.com",
+            CreatedAt = DateTime.UtcNow,
+            ExpiresAt = null
+        };
 
-            // Act
-            var result = await controller.Get("expired");
+        _serviceMock
+            .Setup(x => x.Get("abc123"))
+            .ReturnsAsync(new UrlLookupResult
+            {
+                Status = UrlLookupStatus.Found,
+                Url = url
+            });
 
-            // Assert
-            var statusResult = Assert.IsType<StatusCodeResult>(result);
+        // Act
+        var result = await _controller.Get("abc123");
 
-            Assert.Equal(410, statusResult.StatusCode);
-        }
+        // Assert
+        var redirect = Assert.IsType<RedirectResult>(result);
+
+        Assert.Equal(
+            "https://google.com",
+            redirect.Url);
     }
 }

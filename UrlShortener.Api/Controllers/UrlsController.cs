@@ -32,6 +32,17 @@ namespace UrlShortener.Controllers
         [HttpGet("{shortCode}")]
         public async  Task<IActionResult> Get(string shortCode)
         {
+
+            if (string.IsNullOrWhiteSpace(shortCode) ||
+    shortCode.Length != 6)
+            {
+                return BadRequest(new ErrorResponse
+                {
+                    Error = "InvalidShortCode",
+                    Message = "The short code must contain 6 characters."
+                });
+            }
+
             var result = await _urlShortenerService.Get(shortCode);
 
             if(result!.Status == UrlLookupStatus.NotFound)

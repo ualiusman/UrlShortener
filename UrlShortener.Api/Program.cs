@@ -19,6 +19,7 @@ builder.Services.AddProblemDetails();
 
 builder.Services.AddScoped<IUrlShortenerService, UrlShortenerService>();
 builder.Services.AddScoped<ShortCodeGenerator>();
+builder.Services.AddScoped<UrlValidator>();
 
 var app = builder.Build();
 

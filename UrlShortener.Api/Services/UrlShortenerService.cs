@@ -9,16 +9,23 @@ namespace UrlShortener.Api.Services
     {
         private readonly AppDbContext _context;
         private readonly ShortCodeGenerator _shortCodeGenerator;
+        private readonly UrlValidator _urlValidator;
 
-        public UrlShortenerService(AppDbContext context, ShortCodeGenerator shortCodeGenerator)
+        public UrlShortenerService(AppDbContext context, ShortCodeGenerator shortCodeGenerator, UrlValidator urlValidator)
         {
             _context = context;
             _shortCodeGenerator = shortCodeGenerator;
+            _urlValidator = urlValidator;
         }
 
         public async Task<Url> Create(string orignalUrl)
         {
-            var guid = Guid.NewGuid();
+
+            if(!_urlValidator.IsValid(orignalUrl))
+            {
+                throw new ArgumentException("Invalid Url.");
+            }
+
             string shortCode;
             do
             {
