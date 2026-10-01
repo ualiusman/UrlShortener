@@ -1,4 +1,6 @@
 ﻿using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using UrlShortener.Api.Data;
 using UrlShortener.Api.DTOs;
 using UrlShortener.Api.Services;
 using UrlShortener.Controllers;
@@ -8,20 +10,40 @@ namespace UrlShortener.Tests
     public class UrlsControllerTests
     {
         [Fact]
-        public void Create_ShouldReturnBadRequest_WhenRequestIsNull()
+        public async Task Create_ShouldReturnBadRequest_WhenRequestIsNull()
         {
-            var service = new UrlShortenerService();
+            var options = new DbContextOptionsBuilder<AppDbContext>()
+        .UseInMemoryDatabase(Guid.NewGuid().ToString())
+        .Options;
+
+            using var dbContext = new AppDbContext(options);
+
+            var generator = new ShortCodeGenerator();
+
+            var service = new UrlShortenerService(
+                dbContext,
+                generator);
             var controller = new UrlsController(service);
 
-            var result =  controller.Create(null);
+            var result = await  controller.Create(null);
 
             Assert.IsType<BadRequestResult>(result);
         }
 
         [Fact]
-        public void Create_ShouldReturnOk_WhenRequestIsValid()
+        public async Task Create_ShouldReturnOk_WhenRequestIsValid()
         {
-            var service = new UrlShortenerService();
+            var options = new DbContextOptionsBuilder<AppDbContext>()
+        .UseInMemoryDatabase(Guid.NewGuid().ToString())
+        .Options;
+
+            using var dbContext = new AppDbContext(options);
+
+            var generator = new ShortCodeGenerator();
+
+            var service = new UrlShortenerService(
+                dbContext,
+                generator);
             var controller = new UrlsController(service);
 
             var request = new CreateShortUrlRequest
@@ -29,7 +51,7 @@ namespace UrlShortener.Tests
                 Url = "https://www.google.com"
             };
 
-            var result = controller.Create(request);
+            var result = await controller.Create(request);
             var okResult = Assert.IsType<OkObjectResult>(result);
 
             Assert.NotNull(okResult.Value);
@@ -38,7 +60,17 @@ namespace UrlShortener.Tests
         [Fact]
         public async Task Get_ShouldReturnNotFound_WhenShortCodeDoesNotExist()
         {
-            var service = new UrlShortenerService();
+            var options = new DbContextOptionsBuilder<AppDbContext>()
+        .UseInMemoryDatabase(Guid.NewGuid().ToString())
+        .Options;
+
+            using var dbContext = new AppDbContext(options);
+
+            var generator = new ShortCodeGenerator();
+
+            var service = new UrlShortenerService(
+                dbContext,
+                generator);
             var controller = new UrlsController(service);
 
             var result = await controller.Get("doesnotexist");
@@ -49,7 +81,17 @@ namespace UrlShortener.Tests
         [Fact]
         public async Task Get_ShouldReturnRedirect_WhenShortCodeExists()
         {
-            var service = new UrlShortenerService();
+            var options = new DbContextOptionsBuilder<AppDbContext>()
+        .UseInMemoryDatabase(Guid.NewGuid().ToString())
+        .Options;
+
+            using var dbContext = new AppDbContext(options);
+
+            var generator = new ShortCodeGenerator();
+
+            var service = new UrlShortenerService(
+                dbContext,
+                generator);
 
             var created = await service.Create("https://www.google.com");
 
