@@ -2,6 +2,7 @@
 using Microsoft.EntityFrameworkCore;
 using UrlShortener.Api.Data;
 using UrlShortener.Api.DTOs;
+using UrlShortener.Api.Models;
 using UrlShortener.Api.Services;
 using UrlShortener.Controllers;
 
@@ -104,6 +105,43 @@ namespace UrlShortener.Tests
             Assert.Equal(
                 "https://www.google.com",
                 redirectResult.Url);
+        }
+        [Fact]
+        public async Task Get_ShouldReturnGone_WhenUrlIsExpired()
+        {
+            // Arrange
+            var options = new DbContextOptionsBuilder<AppDbContext>()
+                .UseInMemoryDatabase(Guid.NewGuid().ToString())
+                .Options;
+
+            using var dbContext = new AppDbContext(options);
+
+            var expiredUrl = new Url
+            {
+                ShortCode = "expired",
+                OriginalUrl = "https://google.com",
+                CreatedAt = DateTime.UtcNow.AddDays(-2),
+                ExpiresAt = DateTime.UtcNow.AddDays(-1)
+            };
+
+            dbContext.Urls.Add(expiredUrl);
+            await dbContext.SaveChangesAsync();
+
+            var generator = new ShortCodeGenerator();
+
+            var service = new UrlShortenerService(
+                dbContext,
+                generator);
+
+            var controller = new UrlsController(service);
+
+            // Act
+            var result = await controller.Get("expired");
+
+            // Assert
+            var statusResult = Assert.IsType<StatusCodeResult>(result);
+
+            Assert.Equal(410, statusResult.StatusCode);
         }
     }
 }

@@ -6,6 +6,6 @@ namespace UrlShortener.Api.Services
     public interface IUrlShortenerService
     {
         Task<Url> Create(string orignalUrl);
-        Task<Url?> Get(string shortCode);
+        Task<UrlLookupResult> Get(string shortCode);
     }
 }

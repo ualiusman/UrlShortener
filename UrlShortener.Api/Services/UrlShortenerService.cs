@@ -39,9 +39,31 @@ namespace UrlShortener.Api.Services
             return url;
         }
 
-        public async Task<Url?> Get(string shortCode)
+        public async Task<UrlLookupResult> Get(string shortCode)
         {
-            return await _context.Urls.FirstOrDefaultAsync(x => x.ShortCode ==  shortCode);
+            var url = await _context.Urls.FirstOrDefaultAsync(x => x.ShortCode ==  shortCode);
+
+            if(url == null)
+            {
+                return new UrlLookupResult
+                {
+                    Status = UrlLookupStatus.NotFound
+                };
+            }
+
+            if (url.ExpiresAt.HasValue && url.ExpiresAt <= DateTime.UtcNow)
+            {
+                return new UrlLookupResult
+                {
+                    Status = UrlLookupStatus.Expired
+                };
+            }
+
+            return new UrlLookupResult
+            {
+                Status = UrlLookupStatus.Found,
+                Url = url
+            };
         }
     }
 }

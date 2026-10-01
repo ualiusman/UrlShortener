@@ -1,7 +1,5 @@
-using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using UrlShortener.Api.DTOs;
-using UrlShortener.Api.Models;
 using UrlShortener.Api.Services;
 
 namespace UrlShortener.Controllers
@@ -36,12 +34,16 @@ namespace UrlShortener.Controllers
         {
             var result = await _urlShortenerService.Get(shortCode);
 
-            if(result == null)
+            if(result!.Status == UrlLookupStatus.NotFound)
             {
                 return NotFound();
             }
+            if(result.Status == UrlLookupStatus.Expired)
+            {
+                return StatusCode(StatusCodes.Status410Gone);
+            }
 
-            return Redirect(result.OriginalUrl);
+            return Redirect(result.Url!.OriginalUrl);
         }
     }
 }
