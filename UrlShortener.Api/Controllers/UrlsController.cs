@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using UrlShortener.Api.DTOs;
+using UrlShortener.Api.Models;
 using UrlShortener.Api.Services;
 
 namespace UrlShortener.Controllers
@@ -9,10 +10,12 @@ namespace UrlShortener.Controllers
     public class UrlsController: ControllerBase
     {
         private readonly IUrlShortenerService _urlShortenerService;
+        private readonly IAnalyticsService _analyticsService;
 
-        public UrlsController(IUrlShortenerService urlShortenerService)
+        public UrlsController(IUrlShortenerService urlShortenerService, IAnalyticsService analyticsService)
         {
             _urlShortenerService = urlShortenerService;
+            _analyticsService = analyticsService;
         }
 
         [Route("api/[controller]")]
@@ -56,8 +59,30 @@ namespace UrlShortener.Controllers
             {
                 return StatusCode(StatusCodes.Status410Gone);
             }
+            var url = result.Url!;
+            await _analyticsService.RecordClickAsync(
+                url.Id,
+                url.ShortCode,
+                HttpContext.Connection.RemoteIpAddress?.ToString(),
+                Request.Headers.UserAgent.ToString(),
+                Request.Headers.Referer.ToString());
 
-            return Redirect(result.Url!.OriginalUrl);
+            return Redirect(url.OriginalUrl);
+        }
+
+        [HttpGet("api/[controller]/{shortCode}/analytics")]
+        public async Task<IActionResult> GetAnalytics(
+        string shortCode)
+        {
+            var analytics =
+                await _analyticsService.GetAnalyticsAsync(shortCode);
+
+            if (analytics == null)
+            {
+                return NotFound();
+            }
+
+            return Ok(analytics);
         }
     }
 }

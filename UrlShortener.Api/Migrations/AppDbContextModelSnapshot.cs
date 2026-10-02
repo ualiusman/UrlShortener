@@ -53,6 +53,62 @@ namespace UrlShortener.Api.Migrations
 
                     b.ToTable("Urls");
                 });
+
+            modelBuilder.Entity("UrlShortener.Api.Models.UrlClick", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("ClickedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("IpAddress")
+                        .HasMaxLength(45)
+                        .HasColumnType("nvarchar(45)");
+
+                    b.Property<string>("Referer")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("ShortCode")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<int>("UrlId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("UserAgent")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ClickedAt");
+
+                    b.HasIndex("UrlId");
+
+                    b.ToTable("UrlClicks", (string)null);
+                });
+
+            modelBuilder.Entity("UrlShortener.Api.Models.UrlClick", b =>
+                {
+                    b.HasOne("UrlShortener.Api.Models.Url", "Url")
+                        .WithMany("Clicks")
+                        .HasForeignKey("UrlId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Url");
+                });
+
+            modelBuilder.Entity("UrlShortener.Api.Models.Url", b =>
+                {
+                    b.Navigation("Clicks");
+                });
 #pragma warning restore 612, 618
         }
     }

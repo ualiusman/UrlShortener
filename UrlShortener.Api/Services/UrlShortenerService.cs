@@ -52,7 +52,7 @@ namespace UrlShortener.Api.Services
 
         public async Task<UrlLookupResult> Get(string shortCode)
         {
-            string? cachedUrl = null;
+            CachedUrl? cachedUrl = null;
             try
             {
                  cachedUrl = await _urlCache.GetAsync(shortCode);
@@ -74,8 +74,9 @@ namespace UrlShortener.Api.Services
                     Status = UrlLookupStatus.Found,
                     Url = new Url
                     {
+                        Id = cachedUrl.Id,
                         ShortCode = shortCode,
-                        OriginalUrl = cachedUrl
+                        OriginalUrl = cachedUrl.OriginalUrl
                     }
                 };
             }
@@ -102,7 +103,15 @@ namespace UrlShortener.Api.Services
 
             try
             {
-                await _urlCache.SetAsync(shortCode, url.OriginalUrl, cacheExpiration);
+                await _urlCache.SetAsync(
+                    shortCode,
+                    new CachedUrl
+                    {
+                        Id = url.Id,
+                        ShortCode = url.ShortCode,
+                        OriginalUrl = url.OriginalUrl
+                    },
+                    cacheExpiration);
             }
             catch (Exception ex)
             {

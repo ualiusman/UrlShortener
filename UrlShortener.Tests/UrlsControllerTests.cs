@@ -12,14 +12,16 @@ namespace UrlShortener.Tests;
 public class UrlsControllerTests
 {
     private readonly Mock<IUrlShortenerService> _serviceMock;
+    private readonly Mock<IAnalyticsService> _serviceAnalyticsMock;
     private readonly UrlsController _controller;
 
     public UrlsControllerTests()
     {
         _serviceMock = new Mock<IUrlShortenerService>();
+        _serviceAnalyticsMock = new Mock<IAnalyticsService>();
 
         _controller = new UrlsController(
-            _serviceMock.Object);
+            _serviceMock.Object, _serviceAnalyticsMock.Object);
     }
 
 
@@ -148,6 +150,7 @@ public async Task Create_ShouldReturnBadRequest_WhenRequestIsNull()
         // Arrange
         var url = new Url
         {
+            Id = 1,
             ShortCode = "abc123",
             OriginalUrl = "https://google.com",
             CreatedAt = DateTime.UtcNow,
@@ -162,14 +165,41 @@ public async Task Create_ShouldReturnBadRequest_WhenRequestIsNull()
                 Url = url
             });
 
+        _serviceAnalyticsMock
+            .Setup(x => x.RecordClickAsync(
+                url.Id,
+                url.ShortCode,
+                It.IsAny<string?>(),
+                It.IsAny<string>(),
+                It.IsAny<string>()))
+            .Returns(Task.CompletedTask);
+
+        var httpContext = new DefaultHttpContext();
+
+        _controller.ControllerContext = new ControllerContext
+        {
+            HttpContext = httpContext
+        };
+
         // Act
         var result = await _controller.Get("abc123");
 
         // Assert
         var redirect = Assert.IsType<RedirectResult>(result);
 
-        Assert.Equal(
-            "https://google.com",
-            redirect.Url);
+        Assert.Equal("https://google.com", redirect.Url);
+
+        _serviceMock.Verify(
+            x => x.Get("abc123"),
+            Times.Once);
+
+        _serviceAnalyticsMock.Verify(
+            x => x.RecordClickAsync(
+                url.Id,
+                url.ShortCode,
+                It.IsAny<string?>(),
+                It.IsAny<string>(),
+                It.IsAny<string>()),
+            Times.Once);
     }
 }

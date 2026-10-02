@@ -10,6 +10,7 @@ namespace UrlShortener.Api.Data
         }
 
         public DbSet<Url> Urls => Set<Url>();
+        public DbSet<UrlClick> UrlClicks => Set<UrlClick>();
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             modelBuilder.Entity<Url>(entity =>
@@ -32,6 +33,38 @@ namespace UrlShortener.Api.Data
                 entity.HasIndex(x => x.ShortCode)
                     .IsUnique()
                     .HasDatabaseName("IX_Urls_ShortCode");
+            });
+
+            modelBuilder.Entity<UrlClick>(entity =>
+            {
+                entity.ToTable("UrlClicks");
+
+                entity.HasKey(x => x.Id);
+
+                entity.Property(x => x.ShortCode)
+                    .HasMaxLength(20)
+                    .IsRequired();
+
+                entity.Property(x => x.ClickedAt)
+                    .IsRequired();
+
+                entity.Property(x => x.IpAddress)
+                    .HasMaxLength(45);
+
+                entity.Property(x => x.UserAgent)
+                    .HasMaxLength(500);
+
+                entity.Property(x => x.Referer)
+                    .HasMaxLength(500);
+
+                entity.HasOne(x => x.Url)
+                    .WithMany(x => x.Clicks)
+                    .HasForeignKey(x => x.UrlId)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                entity.HasIndex(x => x.UrlId);
+
+                entity.HasIndex(x => x.ClickedAt);
             });
         }
     }

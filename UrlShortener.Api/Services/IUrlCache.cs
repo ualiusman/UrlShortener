@@ -2,8 +2,8 @@
 {
     public interface IUrlCache
     {
-        Task<string?> GetAsync(string shortCode);
-        Task SetAsync(string shortCode, string originalUrl, TimeSpan expiration);
+        Task<CachedUrl?> GetAsync(string shortCode);
+        Task SetAsync(string shortCode, CachedUrl originalUrl, TimeSpan expiration);
         Task RemoveAsync(string shortCode);
 
     }

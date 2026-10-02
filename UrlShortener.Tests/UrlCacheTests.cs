@@ -1,5 +1,6 @@
 ﻿using Moq;
 using StackExchange.Redis;
+using System.Text.Json;
 using UrlShortener.Api.Services;
 
 namespace UrlShortener.Tests
@@ -22,24 +23,36 @@ namespace UrlShortener.Tests
             _cache = new RedisUrlCache(_redisMock.Object);
         }
 
-        [Fact]
-        public async Task GetAsync_ShouldReturnUrl_WhenKeyExists()
+
+[Fact]
+public async Task GetAsync_ShouldReturnUrl_WhenKeyExists()
         {
             // Arrange
             var shortCode = "abc123";
-            var expectedUrl = "https://example.com";
+
+            var expectedUrl = new CachedUrl
+            {
+                Id = 1,
+                ShortCode = shortCode,
+                OriginalUrl = "https://example.com"
+            };
+
+            var json = JsonSerializer.Serialize(expectedUrl);
 
             _databaseMock
                 .Setup(x => x.StringGetAsync(
                     "url:abc123",
                     It.IsAny<CommandFlags>()))
-                .ReturnsAsync((RedisValue)expectedUrl);
+                .ReturnsAsync((RedisValue)json);
 
             // Act
             var result = await _cache.GetAsync(shortCode);
 
             // Assert
-            Assert.Equal(expectedUrl, result);
+            Assert.NotNull(result);
+            Assert.Equal(expectedUrl.Id, result.Id);
+            Assert.Equal(expectedUrl.ShortCode, result.ShortCode);
+            Assert.Equal(expectedUrl.OriginalUrl, result.OriginalUrl);
 
             _databaseMock.Verify(
                 x => x.StringGetAsync(
@@ -47,6 +60,7 @@ namespace UrlShortener.Tests
                     It.IsAny<CommandFlags>()),
                 Times.Once);
         }
+
 
         [Fact]
         public async Task GetAsync_ShouldReturnNull_WhenKeyDoesNotExist()
