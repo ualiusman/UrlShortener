@@ -1,0 +1,31 @@
+
+===== Load Test Results =====
+Total requests:     1000
+Concurrency:        50
+Completed:          994
+Successful (302):   0
+Failed:             1000
+Total time:         32,057.95 ms
+Average:            32.06 ms/request
+Requests/sec:       31.19
+=============================
+===== Load Test Results =====
+Total requests:     1000
+Concurrency:        50
+Completed:          890
+Successful (302):   0
+Failed:             1000
+Total time:         69,964.74 ms
+Average:            69.96 ms/request
+Requests/sec:       14.29
+=============================
+===== Load Test Results =====
+Total requests:     1000
+Concurrency:        50
+Completed:          415
+Successful (302):   0
+Failed:             1000
+Total time:         291,292.95 ms
+Average:            291.29 ms/request
+Requests/sec:       3.43
+=============================
