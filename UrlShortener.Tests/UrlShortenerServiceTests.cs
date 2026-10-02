@@ -1,4 +1,5 @@
 ﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Microsoft.VisualBasic;
 using Moq;
 using StackExchange.Redis;
@@ -18,6 +19,7 @@ public class UrlShortenerServiceTests
     private readonly UrlShortenerService _service;
 
     private readonly Mock<IUrlCache> _urlCacheMock;
+    private readonly ILogger<UrlShortenerService>  _logger;
 
     public UrlShortenerServiceTests()
     {
@@ -31,12 +33,15 @@ public class UrlShortenerServiceTests
         _validator = new UrlValidator();
 
         _urlCacheMock = new Mock<IUrlCache>();
+        _logger = Mock.Of<ILogger<UrlShortenerService>>();
+
 
         _service = new UrlShortenerService(
             _dbContext,
             _generator,
             _validator,
-            _urlCacheMock.Object);
+            _urlCacheMock.Object,
+            _logger);
     }
 
 
@@ -156,7 +161,8 @@ public class UrlShortenerServiceTests
             dbContext,
             generator,
             validator,
-            _urlCacheMock.Object);
+            _urlCacheMock.Object,
+            _logger);
 
         // Act
         var result = await service.Get("expired");
@@ -321,4 +327,76 @@ public class UrlShortenerServiceTests
                 It.IsAny<TimeSpan>()),
             Times.Never);
     }
+
+    [Fact]
+    public async Task GetAsync_ShouldUseDatabase_WhenRedisIsDown()
+    {
+        // Arrange
+        var shortCode = "abc123";
+        var originalUrl = "https://google.com";
+
+        var url = new Url
+        {
+            ShortCode = shortCode,
+            OriginalUrl = originalUrl,
+            CreatedAt = DateTime.UtcNow,
+            ExpiresAt = null
+        };
+
+        _dbContext.Urls.Add(url);
+        await _dbContext.SaveChangesAsync();
+
+        // Redis is down
+        _urlCacheMock
+            .Setup(x => x.GetAsync(shortCode))
+            .ThrowsAsync(new Exception("Redis is unavailable"));
+
+        // Also make Set fail, because Redis is still down
+        _urlCacheMock
+            .Setup(x => x.SetAsync(
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<TimeSpan>()))
+            .ThrowsAsync(new Exception("Redis is unavailable"));
+
+        // Act
+        var result = await _service.Get(shortCode);
+
+        // Assert
+        Assert.Equal(
+            UrlLookupStatus.Found,
+            result.Status);
+
+        Assert.NotNull(result.Url);
+
+        Assert.Equal(
+            shortCode,
+            result.Url.ShortCode);
+
+        Assert.Equal(
+            originalUrl,
+            result.Url.OriginalUrl);
+    }
+
+    [Fact]
+    public async Task GetAsync_ShouldReturnNotFound_WhenRedisIsDownAndUrlDoesNotExist()
+    {
+        // Arrange
+        var shortCode = "missing";
+
+        _urlCacheMock
+            .Setup(x => x.GetAsync(shortCode))
+            .ThrowsAsync(new Exception("Redis is unavailable"));
+
+        // Act
+        var result = await _service.Get(shortCode);
+
+        // Assert
+        Assert.Equal(
+            UrlLookupStatus.NotFound,
+            result.Status);
+
+        Assert.Null(result.Url);
+    }
+
 }

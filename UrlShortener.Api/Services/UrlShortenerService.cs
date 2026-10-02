@@ -11,13 +11,15 @@ namespace UrlShortener.Api.Services
         private readonly ShortCodeGenerator _shortCodeGenerator;
         private readonly UrlValidator _urlValidator;
         private readonly IUrlCache _urlCache;
+        private readonly ILogger _logger;
 
-        public UrlShortenerService(AppDbContext context, ShortCodeGenerator shortCodeGenerator, UrlValidator urlValidator,IUrlCache urlCache  )
+        public UrlShortenerService(AppDbContext context, ShortCodeGenerator shortCodeGenerator, UrlValidator urlValidator,IUrlCache urlCache, ILogger<UrlShortenerService> logger )
         {
             _context = context;
             _shortCodeGenerator = shortCodeGenerator;
             _urlValidator = urlValidator;
             _urlCache = urlCache;
+            _logger = logger;
         }
 
         public async Task<Url> Create(string orignalUrl)
@@ -50,8 +52,20 @@ namespace UrlShortener.Api.Services
 
         public async Task<UrlLookupResult> Get(string shortCode)
         {
+            string? cachedUrl = null;
+            try
+            {
+                 cachedUrl = await _urlCache.GetAsync(shortCode);
 
-            var cachedUrl = await _urlCache.GetAsync(shortCode);
+            }
+            catch (Exception ex)
+            {
+
+                _logger.LogWarning(
+                                ex,
+                                "Redis is unavailable while reading short code {ShortCode}. Falling back to database.",
+                                shortCode);
+            }
 
             if(cachedUrl != null)
             {
@@ -86,7 +100,19 @@ namespace UrlShortener.Api.Services
 
             var cacheExpiration = url.ExpiresAt.HasValue ? url.ExpiresAt.Value - DateTime.UtcNow : TimeSpan.FromMinutes(30);
 
-            await _urlCache.SetAsync(shortCode, url.OriginalUrl,cacheExpiration);
+            try
+            {
+                await _urlCache.SetAsync(shortCode, url.OriginalUrl, cacheExpiration);
+            }
+            catch (Exception ex)
+            {
+
+                _logger.LogWarning(
+                                    ex,
+                                    "Redis is unavailable while caching short code {ShortCode}.",
+                                    shortCode);
+            }
+
 
             return new UrlLookupResult
             {

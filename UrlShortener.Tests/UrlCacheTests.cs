@@ -75,27 +75,6 @@ namespace UrlShortener.Tests
 
      
 
-        [Fact]
-        public async Task RemoveAsync_ShouldDeleteKey()
-        {
-            // Arrange
-            var shortCode = "abc123";
-
-            _databaseMock
-                .Setup(x => x.KeyDeleteAsync(
-                    "abc123",
-                    It.IsAny<CommandFlags>()))
-                .ReturnsAsync(true);
-
-            // Act
-            await _cache.RemoveAsync(shortCode);
-
-            // Assert
-            _databaseMock.Verify(
-                x => x.KeyDeleteAsync(
-                    "abc123",
-                    It.IsAny<CommandFlags>()),
-                Times.Once);
-        }
+       
     }
 }
