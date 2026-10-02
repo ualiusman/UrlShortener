@@ -10,12 +10,14 @@ namespace UrlShortener.Api.Services
         private readonly AppDbContext _context;
         private readonly ShortCodeGenerator _shortCodeGenerator;
         private readonly UrlValidator _urlValidator;
+        private readonly IUrlCache _urlCache;
 
-        public UrlShortenerService(AppDbContext context, ShortCodeGenerator shortCodeGenerator, UrlValidator urlValidator)
+        public UrlShortenerService(AppDbContext context, ShortCodeGenerator shortCodeGenerator, UrlValidator urlValidator,IUrlCache urlCache  )
         {
             _context = context;
             _shortCodeGenerator = shortCodeGenerator;
             _urlValidator = urlValidator;
+            _urlCache = urlCache;
         }
 
         public async Task<Url> Create(string orignalUrl)
@@ -48,6 +50,22 @@ namespace UrlShortener.Api.Services
 
         public async Task<UrlLookupResult> Get(string shortCode)
         {
+
+            var cachedUrl = await _urlCache.GetAsync(shortCode);
+
+            if(cachedUrl != null)
+            {
+                return new UrlLookupResult
+                {
+                    Status = UrlLookupStatus.Found,
+                    Url = new Url
+                    {
+                        ShortCode = shortCode,
+                        OriginalUrl = cachedUrl
+                    }
+                };
+            }
+
             var url = await _context.Urls.FirstOrDefaultAsync(x => x.ShortCode ==  shortCode);
 
             if(url == null)
@@ -65,6 +83,10 @@ namespace UrlShortener.Api.Services
                     Status = UrlLookupStatus.Expired
                 };
             }
+
+            var cacheExpiration = url.ExpiresAt.HasValue ? url.ExpiresAt.Value - DateTime.UtcNow : TimeSpan.FromMinutes(30);
+
+            await _urlCache.SetAsync(shortCode, url.OriginalUrl,cacheExpiration);
 
             return new UrlLookupResult
             {

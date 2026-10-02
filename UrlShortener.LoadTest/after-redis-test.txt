@@ -1,0 +1,30 @@
+=================================
+       URL SHORTENER LOAD TEST
+=================================
+
+URL:         https://localhost:7262/NL0moi
+Requests:    1000
+Concurrency: 50
+
+Warming up with 50 requests...
+Warmup complete.
+
+
+=================================
+           RESULTS
+=================================
+Total requests:     1000
+Successful (302):   1000
+Failed:             0
+
+Latency:
+Min:                1.98 ms
+Average:            12.86 ms
+P50:                7.75 ms
+P95:                46.86 ms
+P99:                104.61 ms
+Max:                111.74 ms
+
+Total test time:    0.28 sec
+Requests/sec:       3,607.58
+=================================

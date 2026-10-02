@@ -1,5 +1,7 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using Microsoft.VisualBasic;
+using Moq;
+using StackExchange.Redis;
 using UrlShortener.Api.Data;
 using UrlShortener.Api.Models;
 using UrlShortener.Api.Services;
@@ -10,11 +12,12 @@ public class UrlShortenerServiceTests
 {
 
 
-
     private readonly AppDbContext _dbContext;
     private readonly ShortCodeGenerator _generator;
     private readonly UrlValidator _validator;
     private readonly UrlShortenerService _service;
+
+    private readonly Mock<IUrlCache> _urlCacheMock;
 
     public UrlShortenerServiceTests()
     {
@@ -27,11 +30,15 @@ public class UrlShortenerServiceTests
         _generator = new ShortCodeGenerator();
         _validator = new UrlValidator();
 
+        _urlCacheMock = new Mock<IUrlCache>();
+
         _service = new UrlShortenerService(
             _dbContext,
             _generator,
-            _validator);
+            _validator,
+            _urlCacheMock.Object);
     }
+
 
 
     [Fact]
@@ -148,7 +155,8 @@ public class UrlShortenerServiceTests
         var service = new UrlShortenerService(
             dbContext,
             generator,
-            validator);
+            validator,
+            _urlCacheMock.Object);
 
         // Act
         var result = await service.Get("expired");
@@ -164,5 +172,153 @@ public class UrlShortenerServiceTests
 
         await Assert.ThrowsAsync<ArgumentException>(
             () => _service.Create("not-a-url"));
+    }
+
+    [Fact]
+    public async Task GetAsync_ShouldReturnCachedUrl()
+    {
+        // Arrange
+        var shortCode = "abc123";
+        var originalUrl = "https://google.com";
+
+        _urlCacheMock
+            .Setup(x => x.GetAsync(shortCode))
+            .ReturnsAsync(originalUrl);
+
+        // Act
+        var result = await _service.Get(shortCode);
+
+        // Assert
+        Assert.Equal(UrlLookupStatus.Found, result.Status);
+
+        Assert.NotNull(result.Url);
+
+        Assert.Equal(shortCode, result.Url.ShortCode);
+        Assert.Equal(originalUrl, result.Url.OriginalUrl);
+
+        // Make sure SQL was not needed.
+        Assert.Empty(_dbContext.Urls);
+    }
+
+    [Fact]
+    public async Task GetAsync_ShouldQueryDatabase_WhenCacheMisses()
+    {
+        // Arrange
+        var shortCode = "abc123";
+        var originalUrl = "https://google.com";
+
+        var url = new Url
+        {
+            ShortCode = shortCode,
+            OriginalUrl = originalUrl,
+            CreatedAt = DateTime.UtcNow,
+            ExpiresAt = null
+        };
+
+        _dbContext.Urls.Add(url);
+        await _dbContext.SaveChangesAsync();
+
+        _urlCacheMock
+            .Setup(x => x.GetAsync(shortCode))
+            .ReturnsAsync((string?)null);
+
+        // Act
+        var result = await _service.Get(shortCode);
+
+        // Assert
+        Assert.Equal(UrlLookupStatus.Found, result.Status);
+
+        Assert.NotNull(result.Url);
+
+        Assert.Equal(shortCode, result.Url.ShortCode);
+        Assert.Equal(originalUrl, result.Url.OriginalUrl);
+
+        // Since cache missed, the service should have
+        // queried SQL and then cached the result.
+        _urlCacheMock.Verify(
+            x => x.GetAsync(shortCode),
+            Times.Once);
+
+        _urlCacheMock.Verify(
+            x => x.SetAsync(
+                shortCode,
+                originalUrl,
+                It.IsAny<TimeSpan>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task GetAsync_ShouldCacheDatabaseResult()
+    {
+        // Arrange
+        var shortCode = "abc123";
+        var originalUrl = "https://google.com";
+
+        var url = new Url
+        {
+            ShortCode = shortCode,
+            OriginalUrl = originalUrl,
+            CreatedAt = DateTime.UtcNow,
+            ExpiresAt = null
+        };
+
+        _dbContext.Urls.Add(url);
+        await _dbContext.SaveChangesAsync();
+
+        _urlCacheMock
+            .Setup(x => x.GetAsync(shortCode))
+            .ReturnsAsync((string?)null);
+
+        // Act
+        var result = await _service.Get(shortCode);
+
+        // Assert
+        Assert.Equal(UrlLookupStatus.Found, result.Status);
+
+        Assert.NotNull(result.Url);
+
+        Assert.Equal(originalUrl, result.Url.OriginalUrl);
+
+        _urlCacheMock.Verify(
+            x => x.SetAsync(
+                shortCode,
+                originalUrl,
+                It.Is<TimeSpan>(expiration =>
+                    expiration == TimeSpan.FromMinutes(30))),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task GetAsync_ShouldReturnNotFound_WhenDatabaseHasNoUrl()
+    {
+        // Arrange
+        var shortCode = "abc123";
+
+        _urlCacheMock
+            .Setup(x => x.GetAsync(shortCode))
+            .ReturnsAsync((string?)null);
+
+        // Act
+        var result = await _service.Get(shortCode);
+
+        // Assert
+        Assert.Equal(
+            UrlLookupStatus.NotFound,
+            result.Status);
+
+        Assert.Null(result.Url);
+
+        _urlCacheMock.Verify(
+            x => x.GetAsync(shortCode),
+            Times.Once);
+
+        // Nothing should be cached because the URL
+        // does not exist.
+        _urlCacheMock.Verify(
+            x => x.SetAsync(
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<TimeSpan>()),
+            Times.Never);
     }
 }

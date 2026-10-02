@@ -2,6 +2,7 @@ using UrlShortener.Api.Services;
 using UrlShortener.Api.Exceptions;
 using UrlShortener.Api.Data;
 using Microsoft.EntityFrameworkCore;
+using StackExchange.Redis;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -14,12 +15,15 @@ builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseSqlServer( 
         builder.Configuration.GetConnectionString("DefaultConnection")));
 
+builder.Services.AddSingleton<IConnectionMultiplexer>(ConnectionMultiplexer.Connect(builder.Configuration.GetConnectionString("redis")!));
+
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddProblemDetails();
 
 builder.Services.AddScoped<IUrlShortenerService, UrlShortenerService>();
 builder.Services.AddScoped<ShortCodeGenerator>();
 builder.Services.AddScoped<UrlValidator>();
+builder.Services.AddSingleton<IUrlCache,RedisUrlCache>();
 
 var app = builder.Build();
 
