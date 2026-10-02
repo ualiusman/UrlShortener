@@ -1,31 +1,63 @@
+=================================
+       URL SHORTENER LOAD TEST
+=================================
 
-===== Load Test Results =====
+URL:         https://localhost:7262/NL0moi
+Requests:    1000
+Concurrency: 50
+
+Warming up with 50 requests...
+Warmup complete.
+
+
+=================================
+           RESULTS
+=================================
 Total requests:     1000
-Concurrency:        50
-Completed:          994
-Successful (302):   0
-Failed:             1000
-Total time:         32,057.95 ms
-Average:            32.06 ms/request
-Requests/sec:       31.19
-=============================
-===== Load Test Results =====
+Successful (302):   1000
+Failed:             0
+
+Latency:
+Min:                3.06 ms
+Average:            25.95 ms
+P50:                7.77 ms
+P95:                155.53 ms
+P99:                190.30 ms
+Max:                259.78 ms
+
+Total test time:    0.54 sec
+Requests/sec:       1,866.87
+=================================
+
+------------------------------------------------------------------------------------------
+
+=================================
+       URL SHORTENER LOAD TEST
+=================================
+
+URL:         https://localhost:7262/NL0moi
+Requests:    1000
+Concurrency: 50
+
+Warming up with 50 requests...
+Warmup complete.
+
+
+=================================
+           RESULTS
+=================================
 Total requests:     1000
-Concurrency:        50
-Completed:          890
-Successful (302):   0
-Failed:             1000
-Total time:         69,964.74 ms
-Average:            69.96 ms/request
-Requests/sec:       14.29
-=============================
-===== Load Test Results =====
-Total requests:     1000
-Concurrency:        50
-Completed:          415
-Successful (302):   0
-Failed:             1000
-Total time:         291,292.95 ms
-Average:            291.29 ms/request
-Requests/sec:       3.43
-=============================
+Successful (302):   1000
+Failed:             0
+
+Latency:
+Min:                2.51 ms
+Average:            19.20 ms
+P50:                8.83 ms
+P95:                88.66 ms
+P99:                158.18 ms
+Max:                192.83 ms
+
+Total test time:    0.40 sec
+Requests/sec:       2,527.31
+=================================
