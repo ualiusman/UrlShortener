@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using UrlShortener.Api.DTOs;
 using UrlShortener.Api.Services;
 
@@ -15,6 +16,7 @@ namespace UrlShortener.Controllers
         }
 
         [Route("api/[controller]")]
+        [EnableRateLimiting("url-create")]
         [HttpPost]
         public async Task<IActionResult> Create(CreateShortUrlRequest urlRequest)
         {
@@ -29,6 +31,7 @@ namespace UrlShortener.Controllers
         }
 
         [Route("/")]
+        [EnableRateLimiting("redirect")]
         [HttpGet("{shortCode}")]
         public async  Task<IActionResult> Get(string shortCode)
         {

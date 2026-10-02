@@ -61,6 +61,7 @@ var latencies = new ConcurrentBag<double>();
 
 var successful = 0;
 var failed = 0;
+var rateLimited = 0;
 
 var testStopwatch = Stopwatch.StartNew();
 
@@ -92,6 +93,10 @@ await Parallel.ForEachAsync(
             if ((int)response.StatusCode == 302)
             {
                 Interlocked.Increment(ref successful);
+            }
+            else if((int)response.StatusCode == 429)
+            {
+                Interlocked.Increment(ref rateLimited);
             }
             else
             {
