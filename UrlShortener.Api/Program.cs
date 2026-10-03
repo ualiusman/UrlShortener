@@ -1,10 +1,11 @@
-using UrlShortener.Api.Services;
-using UrlShortener.Api.Exceptions;
-using UrlShortener.Api.Data;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using StackExchange.Redis;
-using Microsoft.AspNetCore.RateLimiting;
 using System.Threading.RateLimiting;
+using UrlShortener.Api.Background;
+using UrlShortener.Api.Data;
+using UrlShortener.Api.Exceptions;
+using UrlShortener.Api.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -27,6 +28,10 @@ builder.Services.AddScoped<ShortCodeGenerator>();
 builder.Services.AddScoped<UrlValidator>();
 builder.Services.AddScoped<IAnalyticsService, AnalyticsService>();
 builder.Services.AddSingleton<IUrlCache,RedisUrlCache>();
+
+builder.Services.AddSingleton<IBackgroundTaskQueue, BackgroundTaskQueue>();
+
+builder.Services.AddHostedService<AnalyticsBackgroundWorker>();
 
 builder.Services.AddRateLimiter(options =>
 {

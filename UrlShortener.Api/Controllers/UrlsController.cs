@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using UrlShortener.Api.Background;
 using UrlShortener.Api.DTOs;
+using UrlShortener.Api.Jobs;
 using UrlShortener.Api.Models;
 using UrlShortener.Api.Services;
 
@@ -11,11 +13,13 @@ namespace UrlShortener.Controllers
     {
         private readonly IUrlShortenerService _urlShortenerService;
         private readonly IAnalyticsService _analyticsService;
+        private readonly IBackgroundTaskQueue _backgroundTaskQueue;
 
-        public UrlsController(IUrlShortenerService urlShortenerService, IAnalyticsService analyticsService)
+        public UrlsController(IUrlShortenerService urlShortenerService, IAnalyticsService analyticsService, IBackgroundTaskQueue backgroundTaskQueue)
         {
             _urlShortenerService = urlShortenerService;
             _analyticsService = analyticsService;
+            _backgroundTaskQueue = backgroundTaskQueue;
         }
 
         [Route("api/[controller]")]
@@ -60,12 +64,15 @@ namespace UrlShortener.Controllers
                 return StatusCode(StatusCodes.Status410Gone);
             }
             var url = result.Url!;
-            await _analyticsService.RecordClickAsync(
+
+            var job = new RecordClickJob(
                 url.Id,
                 url.ShortCode,
                 HttpContext.Connection.RemoteIpAddress?.ToString(),
                 Request.Headers.UserAgent.ToString(),
                 Request.Headers.Referer.ToString());
+
+             await _backgroundTaskQueue.QueueAsync(job);
 
             return Redirect(url.OriginalUrl);
         }
