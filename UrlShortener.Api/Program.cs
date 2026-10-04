@@ -2,9 +2,10 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using StackExchange.Redis;
 using System.Threading.RateLimiting;
-using UrlShortener.Api.Background;
 using UrlShortener.Api.Data;
+using UrlShortener.Api.Events;
 using UrlShortener.Api.Exceptions;
+using UrlShortener.Api.Kafka;
 using UrlShortener.Api.Services;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -29,9 +30,12 @@ builder.Services.AddScoped<UrlValidator>();
 builder.Services.AddScoped<IAnalyticsService, AnalyticsService>();
 builder.Services.AddSingleton<IUrlCache,RedisUrlCache>();
 
-builder.Services.AddSingleton<IBackgroundTaskQueue, BackgroundTaskQueue>();
+// --- Kafka ---
+builder.Services.Configure<KafkaSettings>(
+    builder.Configuration.GetSection("Kafka"));
 
-builder.Services.AddHostedService<AnalyticsBackgroundWorker>();
+builder.Services.AddSingleton<IAnalyticsEventPublisher, KafkaAnalyticsEventPublisher>();
+builder.Services.AddHostedService<AnalyticsKafkaConsumer>();
 
 builder.Services.AddRateLimiter(options =>
 {

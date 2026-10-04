@@ -1,4 +1,5 @@
 ﻿using UrlShortener.Api.Jobs;
+using UrlShortener.Api.Kafka;
 using UrlShortener.Api.Services;
 
 namespace UrlShortener.Api.Background
@@ -6,6 +7,7 @@ namespace UrlShortener.Api.Background
     public class AnalyticsBackgroundWorker : BackgroundService
     {
         private readonly IBackgroundTaskQueue _queue;
+
         private readonly IServiceScopeFactory _scopeFactory;
         private readonly ILogger<AnalyticsBackgroundWorker> _logger;
 

@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using UrlShortener.Api.Background;
 using UrlShortener.Api.DTOs;
+using UrlShortener.Api.Events;
 using UrlShortener.Api.Jobs;
 using UrlShortener.Api.Models;
 using UrlShortener.Api.Services;
@@ -13,13 +14,13 @@ namespace UrlShortener.Controllers
     {
         private readonly IUrlShortenerService _urlShortenerService;
         private readonly IAnalyticsService _analyticsService;
-        private readonly IBackgroundTaskQueue _backgroundTaskQueue;
+        private readonly IAnalyticsEventPublisher _analyticsEventPublisher;
 
-        public UrlsController(IUrlShortenerService urlShortenerService, IAnalyticsService analyticsService, IBackgroundTaskQueue backgroundTaskQueue)
+        public UrlsController(IUrlShortenerService urlShortenerService, IAnalyticsService analyticsService, IAnalyticsEventPublisher analyticsEventPublisher)
         {
             _urlShortenerService = urlShortenerService;
             _analyticsService = analyticsService;
-            _backgroundTaskQueue = backgroundTaskQueue;
+            _analyticsEventPublisher = analyticsEventPublisher;
         }
 
         [Route("api/[controller]")]
@@ -66,13 +67,14 @@ namespace UrlShortener.Controllers
             var url = result.Url!;
 
             var job = new RecordClickJob(
+                Guid.NewGuid(),
                 url.Id,
                 url.ShortCode,
                 HttpContext.Connection.RemoteIpAddress?.ToString(),
                 Request.Headers.UserAgent.ToString(),
                 Request.Headers.Referer.ToString());
 
-             await _backgroundTaskQueue.QueueAsync(job);
+             await _analyticsEventPublisher.PublishAsync(job);
 
             return Redirect(url.OriginalUrl);
         }
