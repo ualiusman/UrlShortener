@@ -29,7 +29,7 @@ namespace UrlShortener.Api.Events
             _producer = new ProducerBuilder<string, string>(config).Build();
         }
 
-        public async Task PublishAsync(RecordClickJob job, CancellationToken cancellationToken = default)
+        public async Task PublishAsync(string topic, RecordClickJob job, CancellationToken cancellationToken = default)
         {
             var payload = JsonSerializer.Serialize(job);
 
@@ -42,7 +42,7 @@ namespace UrlShortener.Api.Events
             try
             {
                 var result = await _producer.ProduceAsync(
-                    _settings.ClickEventsTopic,
+                    topic,
                     message,
                     cancellationToken);
 

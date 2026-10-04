@@ -36,6 +36,7 @@ builder.Services.Configure<KafkaSettings>(
 
 builder.Services.AddSingleton<IAnalyticsEventPublisher, KafkaAnalyticsEventPublisher>();
 builder.Services.AddHostedService<AnalyticsKafkaConsumer>();
+builder.Services.AddHostedService<AnalyticsKafkaRetryConsumer>();
 
 builder.Services.AddRateLimiter(options =>
 {

@@ -1,6 +1,7 @@
 using Confluent.Kafka;
 using Microsoft.Extensions.Options;
 using System.Text.Json;
+using UrlShortener.Api.Events;
 using UrlShortener.Api.Jobs;
 using UrlShortener.Api.Services;
 
@@ -10,15 +11,18 @@ namespace UrlShortener.Api.Kafka
     {
         private readonly KafkaSettings _settings;
         private readonly IServiceScopeFactory _scopeFactory;
+        private readonly IAnalyticsEventPublisher _publisher;
         private readonly ILogger<AnalyticsKafkaConsumer> _logger;
 
         public AnalyticsKafkaConsumer(
             IOptions<KafkaSettings> settings,
             IServiceScopeFactory scopeFactory,
+            IAnalyticsEventPublisher publisher,
             ILogger<AnalyticsKafkaConsumer> logger)
         {
             _settings = settings.Value;
             _scopeFactory = scopeFactory;
+            _publisher = publisher;
             _logger = logger;
         }
 
@@ -81,15 +85,37 @@ namespace UrlShortener.Api.Kafka
                     var processed = ProcessJobWithRetry(job, stoppingToken).GetAwaiter().GetResult();
                     if (processed)
                     {
-
                         // Commit offset only after successful processing
                         consumer.Commit(result);
                         _logger.LogInformation("Kafka message committed. EventId: {EventId}", job.EventId);
-
                     }
                     else
                     {
-                        _logger.LogError("Analytics event {EventId} could not be processed.", job.EventId);
+                        // All local retries exhausted — forward to retry topic.
+                        // Do NOT commit yet; publish first so we never lose the event.
+                        try
+                        {
+                            _publisher.PublishAsync(
+                                _settings.ClickEventsRetryTopic,
+                                job,
+                                stoppingToken).GetAwaiter().GetResult();
+
+                            consumer.Commit(result);
+
+                            _logger.LogWarning(
+                                "Analytics event {EventId} forwarded to retry topic.",
+                                job.EventId);
+                        }
+                        catch (Exception ex)
+                        {
+                            _logger.LogError(
+                                ex,
+                                "Failed to forward event {EventId} to retry topic. " +
+                                "Message will NOT be committed and will be reprocessed.",
+                                job.EventId);
+
+                            // Do not commit — Kafka will redeliver the message.
+                        }
                     }
                 }
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)

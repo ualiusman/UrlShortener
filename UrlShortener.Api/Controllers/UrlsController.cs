@@ -1,23 +1,29 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
-using UrlShortener.Api.Background;
+using Microsoft.Extensions.Options;
 using UrlShortener.Api.DTOs;
 using UrlShortener.Api.Events;
 using UrlShortener.Api.Jobs;
-using UrlShortener.Api.Models;
+using UrlShortener.Api.Kafka;
 using UrlShortener.Api.Services;
 
 namespace UrlShortener.Controllers
 {
     [ApiController]
-    public class UrlsController: ControllerBase
+    public class UrlsController : ControllerBase
     {
         private readonly IUrlShortenerService _urlShortenerService;
         private readonly IAnalyticsService _analyticsService;
         private readonly IAnalyticsEventPublisher _analyticsEventPublisher;
+        private readonly KafkaSettings _settings;
 
-        public UrlsController(IUrlShortenerService urlShortenerService, IAnalyticsService analyticsService, IAnalyticsEventPublisher analyticsEventPublisher)
+        public UrlsController(
+            IOptions<KafkaSettings> settings,
+            IUrlShortenerService urlShortenerService,
+            IAnalyticsService analyticsService,
+            IAnalyticsEventPublisher analyticsEventPublisher)
         {
+            _settings = settings.Value;
             _urlShortenerService = urlShortenerService;
             _analyticsService = analyticsService;
             _analyticsEventPublisher = analyticsEventPublisher;
@@ -38,14 +44,11 @@ namespace UrlShortener.Controllers
             return Ok(result);
         }
 
-        [Route("/")]
+        [HttpGet("/{shortCode}")]
         [EnableRateLimiting("redirect")]
-        [HttpGet("{shortCode}")]
-        public async  Task<IActionResult> Get(string shortCode)
+        public async Task<IActionResult> Get(string shortCode)
         {
-
-            if (string.IsNullOrWhiteSpace(shortCode) ||
-    shortCode.Length != 6)
+            if (string.IsNullOrWhiteSpace(shortCode) || shortCode.Length != 6)
             {
                 return BadRequest(new ErrorResponse
                 {
@@ -56,14 +59,15 @@ namespace UrlShortener.Controllers
 
             var result = await _urlShortenerService.Get(shortCode);
 
-            if(result!.Status == UrlLookupStatus.NotFound)
+            if (result.Status == UrlLookupStatus.NotFound)
             {
                 return NotFound();
             }
-            if(result.Status == UrlLookupStatus.Expired)
+            if (result.Status == UrlLookupStatus.Expired)
             {
                 return StatusCode(StatusCodes.Status410Gone);
             }
+
             var url = result.Url!;
 
             var job = new RecordClickJob(
@@ -74,17 +78,17 @@ namespace UrlShortener.Controllers
                 Request.Headers.UserAgent.ToString(),
                 Request.Headers.Referer.ToString());
 
-             await _analyticsEventPublisher.PublishAsync(job);
+            await _analyticsEventPublisher.PublishAsync(
+                _settings.ClickEventsTopic,
+                job);
 
             return Redirect(url.OriginalUrl);
         }
 
         [HttpGet("api/[controller]/{shortCode}/analytics")]
-        public async Task<IActionResult> GetAnalytics(
-        string shortCode)
+        public async Task<IActionResult> GetAnalytics(string shortCode)
         {
-            var analytics =
-                await _analyticsService.GetAnalyticsAsync(shortCode);
+            var analytics = await _analyticsService.GetAnalyticsAsync(shortCode);
 
             if (analytics == null)
             {
