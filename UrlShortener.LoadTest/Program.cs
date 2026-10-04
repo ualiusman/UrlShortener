@@ -4,7 +4,7 @@ using System.Diagnostics;
 const string baseUrl = "https://localhost:7262";
 const string shortCode = "NL0moi";
 
-const int totalRequests = 1000;
+const int totalRequests = 2000;
 const int concurrency = 50;
 const int warmupRequests = 50;
 
@@ -172,6 +172,7 @@ Console.WriteLine("=================================");
 Console.WriteLine($"Total requests:     {totalRequests}");
 Console.WriteLine($"Successful (302):   {successful}");
 Console.WriteLine($"Failed:             {failed}");
+Console.WriteLine($"rateLimited:             {rateLimited}");
 Console.WriteLine();
 
 Console.WriteLine("Latency:");
