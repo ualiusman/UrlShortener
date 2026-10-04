@@ -1,101 +1,90 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Options;
+using UrlShortener.Api.Common;
+using UrlShortener.Api.Core.Services;
 using UrlShortener.Api.DTOs;
-using UrlShortener.Api.Events;
-using UrlShortener.Api.Jobs;
-using UrlShortener.Api.Kafka;
-using UrlShortener.Api.Services;
+using UrlShortener.Api.Infrastructure.Messaging.Publisher;
+using UrlShortener.Api.Infrastructure.Messaging.Settings;
 
-namespace UrlShortener.Controllers
+namespace UrlShortener.Api.Controllers;
+
+[ApiController]
+public class UrlsController : ControllerBase
 {
-    [ApiController]
-    public class UrlsController : ControllerBase
+    private readonly IUrlShortenerService _urlShortenerService;
+    private readonly IAnalyticsService _analyticsService;
+    private readonly IAnalyticsEventPublisher _analyticsEventPublisher;
+    private readonly KafkaSettings _settings;
+
+    public UrlsController(
+        IOptions<KafkaSettings> settings,
+        IUrlShortenerService urlShortenerService,
+        IAnalyticsService analyticsService,
+        IAnalyticsEventPublisher analyticsEventPublisher)
     {
-        private readonly IUrlShortenerService _urlShortenerService;
-        private readonly IAnalyticsService _analyticsService;
-        private readonly IAnalyticsEventPublisher _analyticsEventPublisher;
-        private readonly KafkaSettings _settings;
+        _settings = settings.Value;
+        _urlShortenerService = urlShortenerService;
+        _analyticsService = analyticsService;
+        _analyticsEventPublisher = analyticsEventPublisher;
+    }
 
-        public UrlsController(
-            IOptions<KafkaSettings> settings,
-            IUrlShortenerService urlShortenerService,
-            IAnalyticsService analyticsService,
-            IAnalyticsEventPublisher analyticsEventPublisher)
+    [HttpPost("api/[controller]")]
+    [EnableRateLimiting("url-create")]
+    public async Task<IActionResult> Create(CreateShortUrlRequest urlRequest)
+    {
+        if (urlRequest == null)
+            return BadRequest();
+
+        var result = await _urlShortenerService.Create(urlRequest.Url);
+
+        return Ok(result);
+    }
+
+    [HttpGet("/{shortCode}")]
+    [EnableRateLimiting("redirect")]
+    public async Task<IActionResult> Get(string shortCode)
+    {
+        if (string.IsNullOrWhiteSpace(shortCode) || shortCode.Length != 6)
         {
-            _settings = settings.Value;
-            _urlShortenerService = urlShortenerService;
-            _analyticsService = analyticsService;
-            _analyticsEventPublisher = analyticsEventPublisher;
+            return BadRequest(new ErrorResponse
+            {
+                Error = "InvalidShortCode",
+                Message = "The short code must contain 6 characters."
+            });
         }
 
-        [Route("api/[controller]")]
-        [EnableRateLimiting("url-create")]
-        [HttpPost]
-        public async Task<IActionResult> Create(CreateShortUrlRequest urlRequest)
-        {
-            if (urlRequest == null)
-            {
-                return BadRequest();
-            }
+        var result = await _urlShortenerService.Get(shortCode);
 
-            var result = await _urlShortenerService.Create(urlRequest.Url);
+        if (result.Status == UrlLookupStatus.NotFound)
+            return NotFound();
 
-            return Ok(result);
-        }
+        if (result.Status == UrlLookupStatus.Expired)
+            return StatusCode(StatusCodes.Status410Gone);
 
-        [HttpGet("/{shortCode}")]
-        [EnableRateLimiting("redirect")]
-        public async Task<IActionResult> Get(string shortCode)
-        {
-            if (string.IsNullOrWhiteSpace(shortCode) || shortCode.Length != 6)
-            {
-                return BadRequest(new ErrorResponse
-                {
-                    Error = "InvalidShortCode",
-                    Message = "The short code must contain 6 characters."
-                });
-            }
+        var url = result.Url!;
 
-            var result = await _urlShortenerService.Get(shortCode);
+        var job = new RecordClickJob(
+            Guid.NewGuid(),
+            url.Id,
+            url.ShortCode,
+            HttpContext.Connection.RemoteIpAddress?.ToString(),
+            Request.Headers.UserAgent.ToString(),
+            Request.Headers.Referer.ToString());
 
-            if (result.Status == UrlLookupStatus.NotFound)
-            {
-                return NotFound();
-            }
-            if (result.Status == UrlLookupStatus.Expired)
-            {
-                return StatusCode(StatusCodes.Status410Gone);
-            }
+        await _analyticsEventPublisher.PublishAsync(_settings.ClickEventsTopic, job);
 
-            var url = result.Url!;
+        return Redirect(url.OriginalUrl);
+    }
 
-            var job = new RecordClickJob(
-                Guid.NewGuid(),
-                url.Id,
-                url.ShortCode,
-                HttpContext.Connection.RemoteIpAddress?.ToString(),
-                Request.Headers.UserAgent.ToString(),
-                Request.Headers.Referer.ToString());
+    [HttpGet("api/[controller]/{shortCode}/analytics")]
+    public async Task<IActionResult> GetAnalytics(string shortCode)
+    {
+        var analytics = await _analyticsService.GetAnalyticsAsync(shortCode);
 
-            await _analyticsEventPublisher.PublishAsync(
-                _settings.ClickEventsTopic,
-                job);
+        if (analytics == null)
+            return NotFound();
 
-            return Redirect(url.OriginalUrl);
-        }
-
-        [HttpGet("api/[controller]/{shortCode}/analytics")]
-        public async Task<IActionResult> GetAnalytics(string shortCode)
-        {
-            var analytics = await _analyticsService.GetAnalyticsAsync(shortCode);
-
-            if (analytics == null)
-            {
-                return NotFound();
-            }
-
-            return Ok(analytics);
-        }
+        return Ok(analytics);
     }
 }
