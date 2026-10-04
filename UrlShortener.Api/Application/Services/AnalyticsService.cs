@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using UrlShortener.Api.Common;
 using UrlShortener.Api.Core.Models;
 using UrlShortener.Api.Core.Services;
 using UrlShortener.Api.DTOs;
@@ -62,5 +63,53 @@ public class AnalyticsService : IAnalyticsService
             FirstClickedAt = firstClickedAt,
             LastClickedAt = lastClickedAt
         };
+    }
+
+    public async Task<AnalyticsEventProcessResult> ProcessClickEventAsync(RecordClickJob job, CancellationToken cancellationToken = default)
+    {
+        await using var transaction = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
+
+        try
+        {
+            var alreadyProcessed = await _dbContext.ProcessedEvents.AsNoTracking()
+                .AnyAsync(x => x.EventId == job.EventId, cancellationToken);
+
+            if (alreadyProcessed) 
+            { 
+                await transaction.RollbackAsync(cancellationToken);
+                return AnalyticsEventProcessResult.AlreadyProcessed;
+            }
+            var click = new UrlClick 
+            { 
+                UrlId = job.UrlId,
+                ShortCode = job.ShortCode,
+                IpAddress = job.IpAddress,
+                UserAgent = job.UserAgent,
+                Referer = job.Referer,
+                ClickedAt = DateTime.UtcNow
+            }; 
+            
+            _dbContext.UrlClicks.Add(click);
+
+            var processedEvent = new ProcessedEvent 
+            { 
+                EventId = job.EventId,
+                ProcessedAtUtc = DateTime.UtcNow
+            };
+            
+            _dbContext.ProcessedEvents.Add(processedEvent);
+
+            await _dbContext.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+
+            return AnalyticsEventProcessResult.Processed;
+
+        }
+        catch
+        {
+
+            await transaction.RollbackAsync(cancellationToken); 
+            throw;
+        }
     }
 }

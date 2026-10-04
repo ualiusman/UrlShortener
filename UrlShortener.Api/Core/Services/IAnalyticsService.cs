@@ -1,6 +1,8 @@
+using UrlShortener.Api.Common;
 using UrlShortener.Api.DTOs;
 
 namespace UrlShortener.Api.Core.Services;
+
 
 public interface IAnalyticsService
 {
@@ -10,6 +12,8 @@ public interface IAnalyticsService
         string? ipAddress,
         string? userAgent,
         string? referer);
+
+    Task<AnalyticsEventProcessResult> ProcessClickEventAsync(RecordClickJob job, CancellationToken cancellationToken = default);
 
     Task<UrlAnalyticsResponse?> GetAnalyticsAsync(
         string shortCode);

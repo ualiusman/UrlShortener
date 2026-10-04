@@ -154,10 +154,9 @@ public class AnalyticsKafkaConsumer : BackgroundService
                 var analyticsService =
                     scope.ServiceProvider.GetRequiredService<IAnalyticsService>();
 
-                var idempotencyService =
-                    scope.ServiceProvider.GetRequiredService<IEventIdempotencyService>();
+                var result = await analyticsService.ProcessClickEventAsync(job, cancellationToken);
 
-                if (await idempotencyService.IsProcessedAsync(job.EventId, cancellationToken))
+                if (result == AnalyticsEventProcessResult.AlreadyProcessed)
                 {
                     _logger.LogInformation(
                         "Event {EventId} already processed. Skipping.",
@@ -165,14 +164,7 @@ public class AnalyticsKafkaConsumer : BackgroundService
                     return true;
                 }
 
-                await analyticsService.RecordClickAsync(
-                    job.UrlId,
-                    job.ShortCode,
-                    job.IpAddress,
-                    job.UserAgent,
-                    job.Referer);
-
-                await idempotencyService.MarkProcessedAsync(job.EventId, cancellationToken);
+                _logger.LogInformation("Analytics event {EventId} processed successfully.", job.EventId);
 
                 return true;
             }

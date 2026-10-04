@@ -1,6 +1,7 @@
 ﻿using Moq;
 using StackExchange.Redis;
 using System.Text.Json;
+using UrlShortener.Api.Infrastructure.Cache;
 using UrlShortener.Api.Services;
 
 namespace UrlShortener.Tests

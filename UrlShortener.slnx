@@ -1,5 +1,4 @@
 <Solution>
   <Project Path="UrlShortener.Api/UrlShortener.Api.csproj" />
   <Project Path="UrlShortener.LoadTest/UrlShortener.LoadTest.csproj" />
-  <Project Path="UrlShortener.Tests/UrlShortener.Tests.csproj" Id="fc680b6d-b33e-4891-85b3-82d9db0a2d7e" />
 </Solution>

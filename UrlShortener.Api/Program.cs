@@ -35,7 +35,6 @@ builder.Services.AddProblemDetails();
 // ── Application Services ──────────────────────────────────────────────────────
 builder.Services.AddScoped<IUrlShortenerService, UrlShortenerService>();
 builder.Services.AddScoped<IAnalyticsService, AnalyticsService>();
-builder.Services.AddScoped<IEventIdempotencyService, EventIdempotencyService>();
 builder.Services.AddScoped<ShortCodeGenerator>();
 builder.Services.AddScoped<UrlValidator>();
 
