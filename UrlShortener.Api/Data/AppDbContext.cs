@@ -11,6 +11,9 @@ namespace UrlShortener.Api.Data
 
         public DbSet<Url> Urls => Set<Url>();
         public DbSet<UrlClick> UrlClicks => Set<UrlClick>();
+        public DbSet<ProcessedEvent> ProcessedEvents => Set<ProcessedEvent>();
+
+
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             modelBuilder.Entity<Url>(entity =>
@@ -66,6 +69,16 @@ namespace UrlShortener.Api.Data
 
                 entity.HasIndex(x => x.ClickedAt);
             });
+
+
+            modelBuilder.Entity<ProcessedEvent>(entity =>
+            {
+                entity.HasKey(x => x.EventId);
+
+                entity.Property(x => x.ProcessedAtUtc)
+                    .IsRequired();
+            });
+
         }
     }
 

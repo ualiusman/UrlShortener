@@ -191,12 +191,26 @@ namespace UrlShortener.Api.Kafka
                         scope.ServiceProvider
                             .GetRequiredService<IAnalyticsService>();
 
+                    var idempotencyService =
+                        scope.ServiceProvider
+                            .GetRequiredService<IEventIdempotencyService>();
+
+                    if (await idempotencyService.IsProcessedAsync(job.EventId, cancellationToken))
+                    {
+                        _logger.LogInformation(
+                            "Retry event {EventId} already processed. Skipping.",
+                            job.EventId);
+                        return true;
+                    }
+
                     await analyticsService.RecordClickAsync(
                         job.UrlId,
                         job.ShortCode,
                         job.IpAddress,
                         job.UserAgent,
                         job.Referer);
+
+                    await idempotencyService.MarkProcessedAsync(job.EventId, cancellationToken);
 
                     _logger.LogInformation(
                         "Retry event {EventId} processed successfully " +

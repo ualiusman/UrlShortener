@@ -25,6 +25,7 @@ builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddProblemDetails();
 
 builder.Services.AddScoped<IUrlShortenerService, UrlShortenerService>();
+builder.Services.AddScoped<IEventIdempotencyService, EventIdempotencyService>();
 builder.Services.AddScoped<ShortCodeGenerator>();
 builder.Services.AddScoped<UrlValidator>();
 builder.Services.AddScoped<IAnalyticsService, AnalyticsService>();
