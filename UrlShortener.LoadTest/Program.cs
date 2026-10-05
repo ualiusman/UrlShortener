@@ -1,10 +1,10 @@
 ﻿using System.Collections.Concurrent;
 using System.Diagnostics;
 
-const string baseUrl = "https://localhost:7262";
-const string shortCode = "NL0moi";
+const string baseUrl = "http://localhost:5000";
+const string shortCode = "mMLWrH";
 
-const int totalRequests = 2000;
+const int totalRequests = 1000;
 const int concurrency = 50;
 const int warmupRequests = 50;
 

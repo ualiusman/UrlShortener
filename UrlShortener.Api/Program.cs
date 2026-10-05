@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using System.Text.Json;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using StackExchange.Redis;
@@ -31,6 +33,7 @@ builder.Services.AddSingleton<IConnectionMultiplexer>(
 // ── Exception Handling ────────────────────────────────────────────────────────
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddProblemDetails();
+builder.Services.AddHealthChecks();
 
 // ── Application Services ──────────────────────────────────────────────────────
 builder.Services.AddScoped<IUrlShortenerService, UrlShortenerService>();
@@ -108,6 +111,21 @@ app.UseHttpsRedirection();
 app.UseRateLimiter();
 app.UseExceptionHandler();
 app.MapControllers();
+app.MapHealthChecks("/health", new HealthCheckOptions
+{
+    ResponseWriter = async (context, report) =>
+    {
+        context.Response.ContentType = "application/json";
+
+        var response = new
+        {
+            status = report.Status.ToString()
+        };
+
+        await context.Response.WriteAsync(
+            JsonSerializer.Serialize(response));
+    }
+});
 
 app.Run();
 
