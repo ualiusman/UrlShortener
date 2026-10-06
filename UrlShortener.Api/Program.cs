@@ -1,8 +1,8 @@
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
-using System.Text.Json;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using StackExchange.Redis;
+using System.Text.Json;
 using System.Threading.RateLimiting;
 using UrlShortener.Api.Application.Helpers;
 using UrlShortener.Api.Application.Services;
@@ -12,6 +12,7 @@ using UrlShortener.Api.Infrastructure.Data;
 using UrlShortener.Api.Infrastructure.Messaging.Consumers;
 using UrlShortener.Api.Infrastructure.Messaging.Publisher;
 using UrlShortener.Api.Infrastructure.Messaging.Settings;
+using UrlShortener.Api.Infrastructure.RateLimiting;
 using UrlShortener.Api.Middleware;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -43,6 +44,7 @@ builder.Services.AddScoped<UrlValidator>();
 
 // ── Cache ─────────────────────────────────────────────────────────────────────
 builder.Services.AddSingleton<IUrlCache, RedisUrlCache>();
+builder.Services.AddSingleton<IDistributedRateLimiter, RedisRateLimiter>();
 
 // ── Kafka ─────────────────────────────────────────────────────────────────────
 builder.Services.Configure<KafkaSettings>(
@@ -52,55 +54,6 @@ builder.Services.AddSingleton<IAnalyticsEventPublisher, KafkaAnalyticsEventPubli
 builder.Services.AddHostedService<AnalyticsKafkaConsumer>();
 builder.Services.AddHostedService<AnalyticsKafkaRetryConsumer>();
 
-// ── Rate Limiting ─────────────────────────────────────────────────────────────
-builder.Services.AddRateLimiter(options =>
-{
-    options.AddFixedWindowLimiter(
-        policyName: "fixed",
-        configureOptions: limiterOptions =>
-        {
-            limiterOptions.PermitLimit = 100;
-            limiterOptions.Window = TimeSpan.FromMinutes(1);
-            limiterOptions.QueueLimit = 0;
-            limiterOptions.QueueProcessingOrder = QueueProcessingOrder.OldestFirst;
-        });
-
-    options.AddFixedWindowLimiter(
-        policyName: "url-create",
-        configureOptions: limiterOptions =>
-        {
-            limiterOptions.PermitLimit = 10;
-            limiterOptions.Window = TimeSpan.FromMinutes(1);
-            limiterOptions.QueueLimit = 0;
-            limiterOptions.QueueProcessingOrder = QueueProcessingOrder.OldestFirst;
-        });
-
-    options.AddFixedWindowLimiter(
-        policyName: "redirect",
-        configureOptions: limiterOptions =>
-        {
-            limiterOptions.PermitLimit = 1000;
-            limiterOptions.Window = TimeSpan.FromMinutes(1);
-            limiterOptions.QueueLimit = 0;
-            limiterOptions.QueueProcessingOrder = QueueProcessingOrder.OldestFirst;
-        });
-
-    options.OnRejected = async (context, cancellationToken) =>
-    {
-        context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
-        context.HttpContext.Response.Headers.RetryAfter = "60";
-        context.HttpContext.Response.ContentType = "application/json";
-
-        await context.HttpContext.Response.WriteAsJsonAsync(
-            new
-            {
-                error = "RateLimitExceeded",
-                message = "Too many requests. Please try again later."
-            },
-            cancellationToken);
-    };
-});
-
 // ── Pipeline ──────────────────────────────────────────────────────────────────
 var app = builder.Build();
 
@@ -108,7 +61,7 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
 
 app.UseHttpsRedirection();
-app.UseRateLimiter();
+app.UseMiddleware<RedisRateLimitMiddleware>();
 app.UseExceptionHandler();
 app.MapControllers();
 app.MapHealthChecks("/health", new HealthCheckOptions

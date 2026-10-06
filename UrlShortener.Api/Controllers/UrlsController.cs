@@ -6,6 +6,7 @@ using UrlShortener.Api.Core.Services;
 using UrlShortener.Api.DTOs;
 using UrlShortener.Api.Infrastructure.Messaging.Publisher;
 using UrlShortener.Api.Infrastructure.Messaging.Settings;
+using UrlShortener.Api.Infrastructure.RateLimiting;
 
 namespace UrlShortener.Api.Controllers;
 
@@ -30,7 +31,7 @@ public class UrlsController : ControllerBase
     }
 
     [HttpPost("api/[controller]")]
-    [EnableRateLimiting("url-create")]
+    [RedisRateLimit("url-create")]
     public async Task<IActionResult> Create(CreateShortUrlRequest urlRequest)
     {
         if (urlRequest == null)
@@ -42,7 +43,7 @@ public class UrlsController : ControllerBase
     }
 
     [HttpGet("/{shortCode}")]
-    [EnableRateLimiting("redirect")]
+    [RedisRateLimit("redirect")]
     public async Task<IActionResult> Get(string shortCode)
     {
         if (string.IsNullOrWhiteSpace(shortCode) || shortCode.Length != 6)
