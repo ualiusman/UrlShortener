@@ -1,14 +1,13 @@
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
-using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using StackExchange.Redis;
 using System.Text.Json;
-using System.Threading.RateLimiting;
 using UrlShortener.Api.Application.Helpers;
 using UrlShortener.Api.Application.Services;
 using UrlShortener.Api.Core.Services;
 using UrlShortener.Api.Infrastructure.Cache;
 using UrlShortener.Api.Infrastructure.Data;
+using UrlShortener.Api.Infrastructure.Instance;
 using UrlShortener.Api.Infrastructure.Messaging.Consumers;
 using UrlShortener.Api.Infrastructure.Messaging.Publisher;
 using UrlShortener.Api.Infrastructure.Messaging.Settings;
@@ -45,6 +44,7 @@ builder.Services.AddScoped<UrlValidator>();
 // ── Cache ─────────────────────────────────────────────────────────────────────
 builder.Services.AddSingleton<IUrlCache, RedisUrlCache>();
 builder.Services.AddSingleton<IDistributedRateLimiter, RedisRateLimiter>();
+builder.Services.AddSingleton<InstanceInfo>();
 
 // ── Kafka ─────────────────────────────────────────────────────────────────────
 builder.Services.Configure<KafkaSettings>(
@@ -61,8 +61,9 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
 
 app.UseHttpsRedirection();
-app.UseMiddleware<RedisRateLimitMiddleware>();
+app.UseRouting();
 app.UseExceptionHandler();
+app.UseMiddleware<RedisRateLimitMiddleware>();
 app.MapControllers();
 app.MapHealthChecks("/health", new HealthCheckOptions
 {
