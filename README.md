@@ -13,7 +13,7 @@
 - [x] Phase 11 → Background Processing
 - [x] Phase 12 → Message Broker
 - [x] Phase 12.5 → Dockerization
-- [ ] Phase 13 → Horizontal Scaling
+- [x] Phase 13 → Horizontal Scaling
 - [ ] Phase 14 → Database Scaling
 - [ ] Phase 15 → Observability
 - [ ] Phase 16 → Reliability & Failure Testing

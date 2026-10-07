@@ -1,7 +1,7 @@
 ﻿using System.Collections.Concurrent;
 using System.Diagnostics;
 
-const string baseUrl = "http://localhost:5000";
+const string baseUrl = "http://localhost:8080";
 const string shortCode = "mMLWrH";
 
 const int totalRequests = 1000;
