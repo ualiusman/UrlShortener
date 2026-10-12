@@ -2,8 +2,11 @@ using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
 using StackExchange.Redis;
 using System.Text.Json;
+using UrlShortener.Api.Application.Commands.CreateUrl;
+using UrlShortener.Api.Application.Commands.ProcessClickEvent;
 using UrlShortener.Api.Application.Helpers;
-using UrlShortener.Api.Application.Services;
+using UrlShortener.Api.Application.Queries.GetAnalytics;
+using UrlShortener.Api.Application.Queries.GetUrlByShortCode;
 using UrlShortener.Api.Core.Services;
 using UrlShortener.Api.Infrastructure.Cache;
 using UrlShortener.Api.Infrastructure.Data;
@@ -25,6 +28,10 @@ builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseSqlServer(
         builder.Configuration.GetConnectionString("DefaultConnection")));
 
+builder.Services.AddDbContext<ReadAppDbContext>(options =>
+    options.UseSqlServer(
+        builder.Configuration.GetConnectionString("ReadConnection")));
+
 // ── Redis ─────────────────────────────────────────────────────────────────────
 builder.Services.AddSingleton<IConnectionMultiplexer>(
     ConnectionMultiplexer.Connect(
@@ -35,11 +42,18 @@ builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddProblemDetails();
 builder.Services.AddHealthChecks();
 
-// ── Application Services ──────────────────────────────────────────────────────
-builder.Services.AddScoped<IUrlShortenerService, UrlShortenerService>();
-builder.Services.AddScoped<IAnalyticsService, AnalyticsService>();
+// ── Helpers ───────────────────────────────────────────────────────────────────
 builder.Services.AddScoped<ShortCodeGenerator>();
 builder.Services.AddScoped<UrlValidator>();
+
+// ── CQRS Handlers ─────────────────────────────────────────────────────────────
+// Commands — write through primary AppDbContext
+builder.Services.AddScoped<CreateUrlCommandHandler>();
+builder.Services.AddScoped<ProcessClickEventCommandHandler>();
+
+// Queries — read through ReadAppDbContext
+builder.Services.AddScoped<GetUrlByShortCodeQueryHandler>();
+builder.Services.AddScoped<GetAnalyticsQueryHandler>();
 
 // ── Cache ─────────────────────────────────────────────────────────────────────
 builder.Services.AddSingleton<IUrlCache, RedisUrlCache>();

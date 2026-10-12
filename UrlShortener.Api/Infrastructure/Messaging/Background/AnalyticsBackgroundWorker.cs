@@ -1,5 +1,5 @@
+using UrlShortener.Api.Application.Commands.ProcessClickEvent;
 using UrlShortener.Api.Common;
-using UrlShortener.Api.Core.Services;
 
 namespace UrlShortener.Api.Infrastructure.Messaging.Background;
 
@@ -60,15 +60,10 @@ public class AnalyticsBackgroundWorker : BackgroundService
             {
                 using var scope = _scopeFactory.CreateScope();
 
-                var analyticsService =
-                    scope.ServiceProvider.GetRequiredService<IAnalyticsService>();
+                var handler = scope.ServiceProvider
+                    .GetRequiredService<ProcessClickEventCommandHandler>();
 
-                await analyticsService.RecordClickAsync(
-                    job.UrlId,
-                    job.ShortCode,
-                    job.IpAddress,
-                    job.UserAgent,
-                    job.Referer);
+                await handler.HandleAsync(new ProcessClickEventCommand(job), cancellationToken);
 
                 return;
             }

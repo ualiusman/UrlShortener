@@ -1,8 +1,8 @@
 using Confluent.Kafka;
 using Microsoft.Extensions.Options;
 using System.Text.Json;
+using UrlShortener.Api.Application.Commands.ProcessClickEvent;
 using UrlShortener.Api.Common;
-using UrlShortener.Api.Core.Services;
 using UrlShortener.Api.Infrastructure.Messaging.Publisher;
 using UrlShortener.Api.Infrastructure.Messaging.Settings;
 
@@ -45,7 +45,6 @@ public class AnalyticsKafkaConsumer : BackgroundService
             BootstrapServers = _settings.BootstrapServers,
             GroupId = _settings.ConsumerGroup,
             AutoOffsetReset = AutoOffsetReset.Earliest,
-            // Disable auto-commit so we commit only after successful processing
             EnableAutoCommit = false
         };
 
@@ -87,7 +86,6 @@ public class AnalyticsKafkaConsumer : BackgroundService
 
                 if (processed)
                 {
-                    // Commit offset only after successful processing
                     consumer.Commit(result);
                     _logger.LogInformation(
                         "Kafka message committed. EventId: {EventId}",
@@ -96,7 +94,6 @@ public class AnalyticsKafkaConsumer : BackgroundService
                 else
                 {
                     // All local retries exhausted — forward to retry topic.
-                    // Do NOT commit yet; publish first so we never lose the event.
                     try
                     {
                         _publisher.PublishAsync(
@@ -117,8 +114,6 @@ public class AnalyticsKafkaConsumer : BackgroundService
                             "Failed to forward event {EventId} to retry topic. " +
                             "Message will NOT be committed and will be reprocessed.",
                             job.EventId);
-
-                        // Do not commit — Kafka will redeliver the message.
                     }
                 }
             }
@@ -151,20 +146,25 @@ public class AnalyticsKafkaConsumer : BackgroundService
             {
                 using var scope = _scopeFactory.CreateScope();
 
-                var analyticsService =
-                    scope.ServiceProvider.GetRequiredService<IAnalyticsService>();
+                var handler = scope.ServiceProvider
+                    .GetRequiredService<ProcessClickEventCommandHandler>();
 
-                var result = await analyticsService.ProcessClickEventAsync(job, cancellationToken);
+                var result = await handler.HandleAsync(
+                    new ProcessClickEventCommand(job),
+                    cancellationToken);
 
                 if (result == AnalyticsEventProcessResult.AlreadyProcessed)
                 {
                     _logger.LogInformation(
                         "Event {EventId} already processed. Skipping.",
                         job.EventId);
-                    return true;
                 }
-
-                _logger.LogInformation("Analytics event {EventId} processed successfully.", job.EventId);
+                else
+                {
+                    _logger.LogInformation(
+                        "Analytics event {EventId} processed successfully.",
+                        job.EventId);
+                }
 
                 return true;
             }

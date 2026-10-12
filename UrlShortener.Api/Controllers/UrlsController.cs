@@ -1,7 +1,10 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
+using UrlShortener.Api.Application.Commands.CreateUrl;
+using UrlShortener.Api.Application.Helpers;
+using UrlShortener.Api.Application.Queries.GetAnalytics;
+using UrlShortener.Api.Application.Queries.GetUrlByShortCode;
 using UrlShortener.Api.Common;
-using UrlShortener.Api.Core.Services;
 using UrlShortener.Api.DTOs;
 using UrlShortener.Api.Infrastructure.Messaging.Publisher;
 using UrlShortener.Api.Infrastructure.Messaging.Settings;
@@ -12,20 +15,26 @@ namespace UrlShortener.Api.Controllers;
 [ApiController]
 public class UrlsController : ControllerBase
 {
-    private readonly IUrlShortenerService _urlShortenerService;
-    private readonly IAnalyticsService _analyticsService;
+    private readonly CreateUrlCommandHandler _createHandler;
+    private readonly GetUrlByShortCodeQueryHandler _getUrlHandler;
+    private readonly GetAnalyticsQueryHandler _getAnalyticsHandler;
+    private readonly UrlValidator _urlValidator;
     private readonly IAnalyticsEventPublisher _analyticsEventPublisher;
     private readonly KafkaSettings _settings;
 
     public UrlsController(
         IOptions<KafkaSettings> settings,
-        IUrlShortenerService urlShortenerService,
-        IAnalyticsService analyticsService,
+        CreateUrlCommandHandler createHandler,
+        GetUrlByShortCodeQueryHandler getUrlHandler,
+        GetAnalyticsQueryHandler getAnalyticsHandler,
+        UrlValidator urlValidator,
         IAnalyticsEventPublisher analyticsEventPublisher)
     {
         _settings = settings.Value;
-        _urlShortenerService = urlShortenerService;
-        _analyticsService = analyticsService;
+        _createHandler = createHandler;
+        _getUrlHandler = getUrlHandler;
+        _getAnalyticsHandler = getAnalyticsHandler;
+        _urlValidator = urlValidator;
         _analyticsEventPublisher = analyticsEventPublisher;
     }
 
@@ -36,7 +45,14 @@ public class UrlsController : ControllerBase
         if (urlRequest == null)
             return BadRequest();
 
-        var result = await _urlShortenerService.Create(urlRequest.Url);
+        if (!_urlValidator.IsValid(urlRequest.Url))
+            return BadRequest(new ErrorResponse
+            {
+                Error = "InvalidUrl",
+                Message = "The provided URL is not valid."
+            });
+
+        var result = await _createHandler.HandleAsync(new CreateUrlCommand(urlRequest.Url));
 
         return Ok(result);
     }
@@ -54,7 +70,7 @@ public class UrlsController : ControllerBase
             });
         }
 
-        var result = await _urlShortenerService.Get(shortCode);
+        var result = await _getUrlHandler.HandleAsync(new GetUrlByShortCodeQuery(shortCode));
 
         if (result.Status == UrlLookupStatus.NotFound)
             return NotFound();
@@ -80,7 +96,7 @@ public class UrlsController : ControllerBase
     [HttpGet("api/[controller]/{shortCode}/analytics")]
     public async Task<IActionResult> GetAnalytics(string shortCode)
     {
-        var analytics = await _analyticsService.GetAnalyticsAsync(shortCode);
+        var analytics = await _getAnalyticsHandler.HandleAsync(new GetAnalyticsQuery(shortCode));
 
         if (analytics == null)
             return NotFound();
