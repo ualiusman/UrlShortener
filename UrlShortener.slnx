@@ -4,6 +4,7 @@
     <File Path=".gitattributes" />
     <File Path=".gitignore" />
     <File Path="docker-compose.yml" />
+    <File Path="Obervability.md" />
     <File Path="README.md" />
   </Folder>
   <Project Path="UrlShortener.Api/UrlShortener.Api.csproj" />

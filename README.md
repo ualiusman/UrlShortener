@@ -70,8 +70,8 @@
 - [x] Test routing across all API instances.
 
 ### 14G — Read Replica
-- [ ] Select and configure a SQL Server read-scaling approach.
-- [ ] Configure the read connection to target the secondary database.
+- [x] Select and configure a SQL Server read-scaling approach.
+- [x] Configure the read connection to target the secondary database.
 - [ ] Verify replication or secondary-database synchronization.
 - [ ] Route eligible read queries to the secondary.
 - [ ] Keep writes directed to the primary.

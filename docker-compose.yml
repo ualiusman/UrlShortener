@@ -39,6 +39,10 @@ services:
       Kafka__ClickEventsDlqTopic: "url-click-events-dlq"
       Kafka__ConsumerGroup: "analytics-service"
       Kafka__RetryConsumerGroup: "analytics-retry-service"
+      # OTEL
+      OTEL_SERVICE_NAME: url-shortener-api
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+      OTEL_EXPORTER_OTLP_PROTOCOL: grpc
 
     depends_on:
       sqlserver:
@@ -76,40 +80,6 @@ services:
         [
           "CMD-SHELL",
           "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P 'YourStrongPassword123!' -C -Q 'SELECT 1' || exit 1"
-        ]
-      interval: 10s
-      timeout: 5s
-      retries: 20
-      start_period: 30s
-
-    restart: unless-stopped
-
-
-
-  # =========================================================
-  # SQL SERVER READ
-  # =========================================================
-
-  
-  sqlserver-read:
-    image: mcr.microsoft.com/mssql/server:2022-latest
-    container_name: sqlserver-read
-
-    environment:
-      ACCEPT_EULA: "Y"
-      MSSQL_SA_PASSWORD: "YourStrongPassword123!"
-
-    ports:
-      - "1434:1433"
-
-    volumes:
-      - sqlserver_read_data:/var/opt/mssql
-
-    healthcheck:
-      test:
-        [
-          "CMD-SHELL",
-          "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P '$$MSSQL_SA_PASSWORD' -C -Q 'SELECT 1' || exit 1"
         ]
       interval: 10s
       timeout: 5s
@@ -256,6 +226,37 @@ services:
           --bootstrap-server kafka:9092 \
           --list
 
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.162.0
+    command: ["--config=/etc/otelcol-contrib/otel-collector.yml"]
+    volumes:
+      - ./observability/otel-collector.yml:/etc/otelcol-contrib/otel-collector.yml:ro
+    ports:
+      - "4317:4317"
+      - "4318:4318"
+    depends_on:
+      - jaeger
+
+  prometheus:
+    image: prom/prometheus
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9090:9090"
+
+  grafana:
+    image: grafana/grafana
+    ports:
+      - "3000:3000"
+    depends_on:
+      - prometheus
+
+  jaeger:
+    image: jaegertracing/jaeger:2.16.0
+    ports:
+      - "16686:16686"
+      - "4319:4317"
+
 
 # ===========================================================
 # PERSISTENT VOLUMES
@@ -265,9 +266,6 @@ volumes:
 
   sqlserver_data:
     name: urlshortener_sqlserver_data
-
-  sqlserver_read_data:
-    name: urlshortener_sqlserver_read_data
 
   redis_data:
     name: urlshortener_redis_data

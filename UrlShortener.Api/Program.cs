@@ -1,5 +1,8 @@
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
+using OpenTelemetry.Metrics;
+using OpenTelemetry.Resources;
+using OpenTelemetry.Trace;
 using StackExchange.Redis;
 using System.Text.Json;
 using UrlShortener.Api.Application.Commands.CreateUrl;
@@ -16,6 +19,8 @@ using UrlShortener.Api.Infrastructure.Messaging.Publisher;
 using UrlShortener.Api.Infrastructure.Messaging.Settings;
 using UrlShortener.Api.Infrastructure.RateLimiting;
 using UrlShortener.Api.Middleware;
+using UrlShortener.Api.Observability;
+
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -68,6 +73,27 @@ builder.Services.AddSingleton<IAnalyticsEventPublisher, KafkaAnalyticsEventPubli
 builder.Services.AddHostedService<AnalyticsKafkaConsumer>();
 builder.Services.AddHostedService<AnalyticsKafkaRetryConsumer>();
 
+// open telemery for observabilty  ---------------------
+
+builder.Services.AddOpenTelemetry()
+    .ConfigureResource(resource => resource
+        .AddService(
+            serviceName: "url-shortener-api",
+            serviceVersion: "1.0.0"))
+    .WithTracing(tracing => tracing
+        .AddAspNetCoreInstrumentation()
+        .AddHttpClientInstrumentation()
+        .AddSqlClientInstrumentation()
+        .AddOtlpExporter())
+    .WithMetrics(metrics => metrics
+        .AddMeter(UrlShortenerMetrics.MeterName)
+        .AddAspNetCoreInstrumentation()
+        .AddHttpClientInstrumentation()
+        .AddRuntimeInstrumentation()
+        .AddOtlpExporter());
+
+builder.Services.AddSingleton<UrlShortenerMetrics>();
+
 // ── Pipeline ──────────────────────────────────────────────────────────────────
 var app = builder.Build();
 
@@ -78,6 +104,11 @@ app.UseHttpsRedirection();
 app.UseRouting();
 app.UseExceptionHandler();
 app.UseMiddleware<RedisRateLimitMiddleware>();
+
+
+
+
+
 app.MapControllers();
 app.MapHealthChecks("/health", new HealthCheckOptions
 {
