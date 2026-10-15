@@ -9,6 +9,7 @@ using UrlShortener.Api.DTOs;
 using UrlShortener.Api.Infrastructure.Messaging.Publisher;
 using UrlShortener.Api.Infrastructure.Messaging.Settings;
 using UrlShortener.Api.Infrastructure.RateLimiting;
+using UrlShortener.Api.Observability;
 
 namespace UrlShortener.Api.Controllers;
 
@@ -22,13 +23,15 @@ public class UrlsController : ControllerBase
     private readonly IAnalyticsEventPublisher _analyticsEventPublisher;
     private readonly KafkaSettings _settings;
 
+    private readonly UrlShortenerMetrics _metrics;
+
     public UrlsController(
         IOptions<KafkaSettings> settings,
         CreateUrlCommandHandler createHandler,
         GetUrlByShortCodeQueryHandler getUrlHandler,
         GetAnalyticsQueryHandler getAnalyticsHandler,
         UrlValidator urlValidator,
-        IAnalyticsEventPublisher analyticsEventPublisher)
+        IAnalyticsEventPublisher analyticsEventPublisher, UrlShortenerMetrics metrics)
     {
         _settings = settings.Value;
         _createHandler = createHandler;
@@ -36,6 +39,7 @@ public class UrlsController : ControllerBase
         _getAnalyticsHandler = getAnalyticsHandler;
         _urlValidator = urlValidator;
         _analyticsEventPublisher = analyticsEventPublisher;
+        _metrics = metrics;
     }
 
     [HttpPost("api/[controller]")]
@@ -53,7 +57,7 @@ public class UrlsController : ControllerBase
             });
 
         var result = await _createHandler.HandleAsync(new CreateUrlCommand(urlRequest.Url));
-
+        _metrics.UrlCreated();
         return Ok(result);
     }
 
@@ -89,7 +93,7 @@ public class UrlsController : ControllerBase
             Request.Headers.Referer.ToString());
 
         await _analyticsEventPublisher.PublishAsync(_settings.ClickEventsTopic, job);
-
+        _metrics.Redirect("success");
         return Redirect(url.OriginalUrl);
     }
 
